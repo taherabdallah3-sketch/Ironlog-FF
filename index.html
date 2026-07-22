@@ -168,7 +168,7 @@ button{cursor:pointer;border:0;background:none;color:inherit}
    store EVENTS (sets); derive PBs, streaks and dots on read.
    ══════════════════════════════════════════════════════════════ */
 
-const BUILD = 'v2.0.0-local · 2026-07-22';
+const BUILD = 'v2.3.0-local · 2026-07-22';
 const KEY   = 'ironlog';
 
 /* ---------- storage: works in a preview pane AND self-hosted ---------- */
@@ -218,7 +218,8 @@ function freshDB(units){
   return {
     v:1, name:'', units,
     exercises: SEED.map(([name,group])=>({id:uid(), name, group})),
-    sessions:[], sets:[], nutrition:[], slots:[], restDefault:90
+    sessions:[], sets:[], nutrition:[], slots:[], restDefault:90, sound:'bell',
+    plan:{ kcal:null, protein:null, carbs:null, fat:null, meals:[] }
   };
 }
 const save = () => Store.save(D);
@@ -232,16 +233,41 @@ const toKg   = v  => U()==='lb' ? v/2.20462 : v;
 const exById       = id => D.exercises.find(e=>e.id===id);
 const todaySession = () => D.sessions.find(s=>s.date===today());
 
+/* The order you picked exercises in is a decision, so it's STORED on the
+   session (session.order) rather than inferred from which set landed first. */
+function orderFor(){
+  const s = todaySession();
+  const ord = s && Array.isArray(s.order) ? [...s.order] : [];
+  if(s) D.sets.filter(x=>x.sessionId===s.id)
+               .forEach(x=>{ if(!ord.includes(x.exerciseId)) ord.push(x.exerciseId); });
+  S.pending.forEach(id=>{ if(!ord.includes(id)) ord.push(id); });
+  return ord;
+}
+
 function todayGroups(){
   const s = todaySession();
-  const mine = s ? D.sets.filter(x=>x.sessionId===s.id) : [];
-  const order=[], map={};
-  mine.forEach(x=>{ if(!map[x.exerciseId]){ map[x.exerciseId]=[]; order.push(x.exerciseId);} map[x.exerciseId].push(x); });
-  const groups = order.map(id=>({ex:exById(id), sets:map[id]})).filter(g=>g.ex);
-  S.pending.forEach(id=>{
-    if(!groups.some(g=>g.ex.id===id)){ const ex=exById(id); if(ex) groups.push({ex,sets:[]}); }
-  });
-  return groups;
+  const bySet = {};
+  if(s) D.sets.filter(x=>x.sessionId===s.id)
+               .forEach(x=>{ (bySet[x.exerciseId] = bySet[x.exerciseId]||[]).push(x); });
+  return orderFor().map(id=>({ex:exById(id), sets:bySet[id]||[]})).filter(g=>g.ex);
+}
+
+/* picking an exercise appends it to the order — no session row created yet */
+function chooseEx(id){
+  if(!S.pending.includes(id)) S.pending.push(id);
+  const s = todaySession();
+  if(s){ s.order = s.order||[]; if(!s.order.includes(id)) s.order.push(id); save(); }
+  render();
+}
+
+function moveEx(id, dir){
+  const ord = orderFor();
+  const i = ord.indexOf(id), j = i + dir;
+  if(i < 0 || j < 0 || j >= ord.length) return;
+  [ord[i], ord[j]] = [ord[j], ord[i]];
+  const s = todaySession();
+  if(s){ s.order = ord; save(); } else { S.pending = ord; }
+  render();
 }
 
 /* ---------- DERIVED (never stored) ---------- */
@@ -254,12 +280,15 @@ function streakOf(set){
   return n;
 }
 const trainDates = () => new Set(D.sessions.filter(s=>D.sets.some(x=>x.sessionId===s.id)).map(s=>s.date));
-const foodDates  = () => new Set(D.nutrition);
+const nutFor = d => D.nutrition.find(n=>n.date===d);
+const nutLogged = n => !!(n && (n.kcal || n.protein || n.carbs || n.fat
+                                || (n.meals||[]).length || (n.items||[]).length));
+const foodDates = () => new Set(D.nutrition.filter(nutLogged).map(n=>n.date));
 
 /* ---------- writes ---------- */
 function ensureSession(){
   let s = todaySession();
-  if(!s){ s = {id:uid(), date:today()}; D.sessions.unshift(s); }
+  if(!s){ s = {id:uid(), date:today(), order:[...S.pending]}; D.sessions.unshift(s); }
   return s;
 }
 
@@ -270,6 +299,8 @@ function addSet(exId, dispW, reps){
 
   const prevPB = pbWeight(exId);
   const s = ensureSession();
+  s.order = s.order || [];
+  if(!s.order.includes(exId)) s.order.push(exId);
   D.sets.push({id:uid(), sessionId:s.id, exerciseId:exId, kg, reps, at:Date.now()});
   save();
   if(prevPB>0 && kg>prevPB) toast('🔥 PB — ' + exById(exId).name);
@@ -282,10 +313,69 @@ function delSet(id){
   save(); render();
 }
 
-function toggleFood(){
-  const d = today();
-  D.nutrition = D.nutrition.includes(d) ? D.nutrition.filter(x=>x!==d) : [...D.nutrition, d];
+function todayNut(){
+  let e = nutFor(today());
+  if(!e){ e = {date:today(), meals:[], items:[]}; D.nutrition.push(e); }
+  return e;
+}
+function logNutrition(vals){
+  const e = todayNut();
+  Object.keys(vals).forEach(k=>{ e[k] = vals[k]===''||vals[k]==null ? null : +vals[k]; });
   save(); render();
+}
+function toggleMeal(id){
+  const e = todayNut();
+  e.meals = e.meals || [];
+  e.meals = e.meals.includes(id) ? e.meals.filter(m=>m!==id) : [...e.meals, id];
+  save(); render();
+}
+/* nutrition plan (targets + named meals) */
+function setTarget(field, val){ D.plan[field] = val===''? null : +val; save(); render(); }
+function addMeal(name){
+  const n = name.trim(); if(n.length < 2) return;
+  D.plan.meals.push({id:uid(), name:n.slice(0,40), items:[]}); save(); render();
+}
+function delMeal(id){
+  D.plan.meals = D.plan.meals.filter(m=>m.id!==id);
+  D.nutrition.forEach(n=>{ if(n.meals) n.meals = n.meals.filter(m=>m!==id); });
+  save(); render();
+}
+function addItem(mealId, text){
+  const t = text.trim(); if(t.length < 2) return;
+  const m = D.plan.meals.find(x=>x.id===mealId); if(!m) return;
+  m.items = m.items || [];
+  m.items.push({id:uid(), text:t.slice(0,60)});
+  save(); render();
+}
+function delItem(mealId, itemId){
+  const m = D.plan.meals.find(x=>x.id===mealId); if(!m) return;
+  m.items = (m.items||[]).filter(i=>i.id!==itemId);
+  D.nutrition.forEach(n=>{ if(n.items) n.items = n.items.filter(i=>i!==itemId); });
+  save(); render();
+}
+function toggleItem(itemId){
+  const e = todayNut();
+  e.items = e.items || [];
+  e.items = e.items.includes(itemId) ? e.items.filter(i=>i!==itemId) : [...e.items, itemId];
+  save(); render();
+}
+/* tapping a meal header ticks or clears the whole meal at once */
+function toggleMealAll(mealId){
+  const m = D.plan.meals.find(x=>x.id===mealId); if(!m) return;
+  const items = m.items || [];
+  if(!items.length) return toggleMeal(mealId);
+  const e = todayNut(); e.items = e.items || [];
+  const allDone = items.every(i=>e.items.includes(i.id));
+  const ids = items.map(i=>i.id);
+  e.items = allDone ? e.items.filter(i=>!ids.includes(i))
+                    : [...new Set([...e.items, ...ids])];
+  save(); render();
+}
+/* a meal counts as eaten when every food in it is ticked */
+function mealDone(m, e){
+  const items = m.items || [];
+  if(!items.length) return (e.meals||[]).includes(m.id);
+  return items.every(i=>(e.items||[]).includes(i.id));
 }
 
 function addExercise(name, group){
@@ -323,41 +413,161 @@ function importData(file){
   r.readAsText(file);
 }
 
-/* ══════════════ REST TIMER ══════════════ */
-let tInt=null, tLeft=0, tTotal=90, wakeLock=null;
+/* ══════════════ REST TIMER + SOUND ══════════════ */
+let tInt=null, tEnd=0, tTotal=90, wakeLock=null, tNodes=[];
 const CIRC = 2*Math.PI*25;
+
 async function lockScreen(){ try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
 async function freeScreen(){ try{ await wakeLock?.release(); }catch(e){} wakeLock=null; }
 
-function beep(){
+/* ---------- audio engine ----------
+   The end sound is SCHEDULED on the Web Audio clock the moment the timer
+   starts, not played when a setInterval reaches zero. setInterval is throttled
+   or frozen when the app is in the background; the audio clock is not. ------ */
+let AC = null, keepAlive = null;
+
+function silentWavUrl(sec){
+  const sr = 8000, n = sr*sec, buf = new ArrayBuffer(44 + n*2), v = new DataView(buf);
+  const w = (o,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4, 36+n*2, true); w(8,'WAVEfmt ');
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  w(36,'data'); v.setUint32(40, n*2, true);       // all samples stay zero = silence
+  return URL.createObjectURL(new Blob([buf], {type:'audio/wav'}));
+}
+
+function audioInit(){
+  if(AC) { if(AC.state === 'suspended') AC.resume(); return AC; }
   try{
-    const ac = new (window.AudioContext||window.webkitAudioContext)();
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    // A looping silent track keeps the phone's audio session alive, which is
+    // what lets a scheduled sound still fire once the app is backgrounded.
+    keepAlive = document.createElement('audio');
+    keepAlive.loop = true; keepAlive.playsInline = true; keepAlive.preload = 'auto';
+    keepAlive.src = silentWavUrl(1);
+    keepAlive.play().catch(()=>{});
+  }catch(e){ AC = null; }
+  return AC;
+}
+/* browsers only allow audio after a real gesture — take the first one we get */
+['pointerdown','touchstart','keydown'].forEach(ev=>
+  document.addEventListener(ev, audioInit, {once:false, passive:true}));
+
+/* one struck bell: inharmonic partials + a noise transient = metal, not a beep */
+function bellStrike(t, f0){
+  const out = AC.createGain(); out.gain.value = 1; out.connect(AC.destination);
+  [[1,1.00,3.0],[2.76,0.60,2.2],[5.40,0.36,1.5],[8.93,0.22,1.0],[13.34,0.13,0.7]]
+  .forEach(([ratio, amp, dec])=>{
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = 'sine'; o.frequency.value = f0*ratio;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp*0.30, t+0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dec);
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t+dec+0.05); tNodes.push(o);
+  });
+  const n  = AC.createBufferSource();
+  const nb = AC.createBuffer(1, Math.floor(AC.sampleRate*0.06), AC.sampleRate);
+  const d  = nb.getChannelData(0);
+  for(let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * (1 - i/d.length);
+  n.buffer = nb;
+  const f = AC.createBiquadFilter(); f.type='bandpass'; f.frequency.value=3200; f.Q.value=1.1;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.30, t); g.gain.exponentialRampToValueAtTime(0.0001, t+0.06);
+  n.connect(f); f.connect(g); g.connect(out);
+  n.start(t); tNodes.push(n);
+}
+
+/* air horn — the blast that ends the round */
+function hornBlast(t, dur){
+  const out = AC.createGain(); out.connect(AC.destination);
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(0.30, t+0.04);
+  out.gain.setValueAtTime(0.30, t+dur-0.18);
+  out.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+  [[1,'sawtooth',0.50],[1.006,'sawtooth',0.50],[2,'square',0.18],[3,'square',0.07]]
+  .forEach(([m,type,amp])=>{
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(186*m, t);
+    o.frequency.setValueAtTime(186*m, t+dur-0.16);
+    o.frequency.exponentialRampToValueAtTime(172*m, t+dur);   // the drop at the end
+    g.gain.value = amp;
+    o.connect(g); g.connect(out);
+    o.start(t); o.stop(t+dur+0.02); tNodes.push(o);
+  });
+}
+
+function playSound(kind, at){
+  if(!audioInit()) return;
+  const t = at ?? AC.currentTime + 0.02;
+  if(kind === 'horn'){ hornBlast(t, 1.5); }
+  else if(kind === 'beep'){
     [0,0.18].forEach(off=>{
-      const o=ac.createOscillator(), g=ac.createGain();
-      o.connect(g); g.connect(ac.destination); o.type='sine'; o.frequency.value=880;
-      const t=ac.currentTime+off;
-      g.gain.setValueAtTime(0.0001,t);
-      g.gain.exponentialRampToValueAtTime(0.35,t+0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001,t+0.15);
-      o.start(t); o.stop(t+0.16);
+      const o=AC.createOscillator(), g=AC.createGain();
+      o.type='sine'; o.frequency.value=880;
+      g.gain.setValueAtTime(0.0001, t+off);
+      g.gain.exponentialRampToValueAtTime(0.35, t+off+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t+off+0.15);
+      o.connect(g); g.connect(AC.destination);
+      o.start(t+off); o.stop(t+off+0.16); tNodes.push(o);
     });
-  }catch(e){}
+  }else{                                   // bell — three strikes
+    [0, 0.44, 0.88].forEach(off => bellStrike(t+off, 524));
+  }
 }
+function cancelScheduled(){
+  tNodes.forEach(n=>{ try{ n.stop(0); }catch(e){} });
+  tNodes = [];
+}
+
+/* ---------- the timer itself ----------
+   Remaining time is derived from an end TIMESTAMP, never counted down.
+   A decrementing counter drifts badly the moment the browser throttles us. */
+const remaining = () => Math.max(0, Math.round((tEnd - Date.now())/1000));
+
 function paintTimer(){
-  const m=Math.floor(tLeft/60), s=tLeft%60;
-  $('tNum').textContent = m+':'+String(s).padStart(2,'0');
-  $('ringFg').setAttribute('stroke-dashoffset', CIRC*(1 - tLeft/tTotal));
+  const left = remaining(), m = Math.floor(left/60), s = left%60;
+  $('tNum').textContent = m + ':' + String(s).padStart(2,'0');
+  $('ringFg').setAttribute('stroke-dashoffset', CIRC*(1 - left/tTotal));
+  if(left <= 0 && tInt){ clearInterval(tInt); tInt = null; setTimeout(hideTimer, 1600); }
 }
+
+function scheduleEnd(){
+  cancelScheduled();
+  if(!audioInit()) return;
+  playSound((D && D.sound) || 'bell', AC.currentTime + Math.max(0, (tEnd - Date.now())/1000));
+}
+
 function startTimer(sec){
   clearInterval(tInt);
-  tTotal=sec; tLeft=sec;
+  tTotal = sec; tEnd = Date.now() + sec*1000;
   $('ringFg').setAttribute('stroke-dasharray', CIRC);
-  $('timerBar').classList.add('show'); paintTimer(); lockScreen();
-  tInt = setInterval(()=>{ tLeft--; paintTimer(); if(tLeft<=0){ beep(); stopTimer(); } },1000);
+  $('timerBar').classList.add('show');
+  scheduleEnd(); lockScreen(); paintTimer();
+  tInt = setInterval(paintTimer, 250);
 }
-function stopTimer(){ clearInterval(tInt); tInt=null; $('timerBar').classList.remove('show'); freeScreen(); }
+function hideTimer(){ $('timerBar').classList.remove('show'); freeScreen(); }
+function stopTimer(){
+  clearInterval(tInt); tInt = null; tEnd = 0;
+  cancelScheduled(); hideTimer();
+}
 $('tStop').onclick = stopTimer;
-$('tAdd').onclick  = ()=>{ tLeft+=30; tTotal=Math.max(tTotal,tLeft); paintTimer(); };
+$('tAdd').onclick  = ()=>{
+  if(!tEnd) return;
+  tEnd += 30000; tTotal = Math.max(tTotal, Math.ceil((tEnd - Date.now())/1000));
+  if(!tInt) tInt = setInterval(paintTimer, 250);
+  scheduleEnd(); paintTimer();
+};
+
+/* coming back from the background: the display may be stale, the clock isn't */
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible'){
+    if(AC && AC.state === 'suspended') AC.resume();
+    if(tEnd) paintTimer();
+    if(wakeLock === null && tEnd && remaining() > 0) lockScreen();
+  }
+});
 
 /* ══════════════ PICKER SHEET ══════════════ */
 function openPicker(onPick){
@@ -429,7 +639,7 @@ function viewToday(){
   const wd = new Date().getDay();
   const planned = D.slots.filter(s=>s.weekday===wd).map(s=>exById(s.exerciseId)).filter(Boolean)
                    .filter(e=>!groups.some(g=>g.ex.id===e.id));
-  const foodOn = D.nutrition.includes(today());
+  const nut = nutFor(today()) || {meals:[]};
   const sess = todaySession();
   const vol = sess ? D.sets.filter(s=>s.sessionId===sess.id).reduce((t,s)=>t+s.kg*s.reps,0) : 0;
 
@@ -448,10 +658,70 @@ function viewToday(){
 
   <button class="btn ghost" id="addEx" style="margin:14px 0">+ Add exercise</button>
 
-  <div class="card between">
-    <div><div class="tiny">Nutrition</div>
-      <div style="font-size:15px;margin-top:2px">Hit your target today?</div></div>
-    <button class="chip ${foodOn?'on':''}" id="foodBtn">${foodOn?'✓ Done':'Mark done'}</button>
+  ${nutritionCard(nut)}`;
+}
+
+function bar(label, val, target, unit){
+  if(!target) return '';
+  const pct = Math.min(100, Math.round((val||0)/target*100));
+  const done = (val||0) >= target;
+  return `<div style="margin-bottom:11px">
+    <div class="between small"><span class="muted">${label}</span>
+      <span class="num">${val||0} / ${target}${unit}</span></div>
+    <div style="height:6px;background:var(--iron3);border-radius:3px;margin-top:5px;overflow:hidden">
+      <div style="height:100%;width:${pct}%;background:${done?'var(--ok)':'var(--fire)'};transition:width .3s"></div>
+    </div></div>`;
+}
+
+function nutritionCard(nut){
+  const p = D.plan || {meals:[]};
+  const hasTargets = p.kcal || p.protein || p.carbs || p.fat;
+  const meals  = p.meals || [];
+  const ticked = nut.items || [];
+
+  return `<div class="card">
+    <div class="between" style="margin-bottom:12px">
+      <h2 style="margin:0">Nutrition</h2>
+      ${!hasTargets && !meals.length ? '<button class="chip" data-goplan="1">Set up plan</button>' : ''}
+    </div>
+
+    ${hasTargets ? `
+      ${bar('Calories', nut.kcal,    p.kcal,    ' kcal')}
+      ${bar('Protein',  nut.protein, p.protein, ' g')}
+      ${bar('Carbs',    nut.carbs,   p.carbs,   ' g')}
+      ${bar('Fat',      nut.fat,     p.fat,     ' g')}
+    ` : ''}
+
+    <div class="addset" style="padding:12px 0 0;border-top:1px solid var(--line);margin-top:4px">
+      <div class="f"><input inputmode="numeric" placeholder="kcal"    id="nKcal" value="${nut.kcal??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="protein" id="nPro"  value="${nut.protein??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="carbs"   id="nCar"  value="${nut.carbs??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="fat"     id="nFat"  value="${nut.fat??''}"></div>
+      <button class="go" id="nSave">Save</button>
+    </div>
+
+    ${meals.map(m=>{
+      const items = m.items||[];
+      const eaten = items.filter(i=>ticked.includes(i.id)).length;
+      const full  = mealDone(m, nut);
+      return `
+      <div style="margin-top:16px">
+        <div class="between" style="padding-bottom:7px;border-bottom:1px solid var(--line)">
+          <button data-mealall="${m.id}" class="row" style="gap:9px;padding:0">
+            <span style="width:19px;height:19px;border-radius:6px;flex:none;border:1.5px solid ${full?'var(--ok)':'var(--line)'};background:${full?'var(--ok)':'transparent'};color:#04140D;font-size:12px;font-weight:700;line-height:17px">${full?'✓':''}</span>
+            <span style="font-family:'Barlow Condensed';font-size:18px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;${full?'color:var(--muted)':''}">${esc(m.name)}</span>
+          </button>
+          ${items.length?`<span class="tiny num">${eaten}/${items.length}</span>`:''}
+        </div>
+        ${items.map(i=>{
+          const on = ticked.includes(i.id);
+          return `<button data-item="${i.id}" class="row" style="width:100%;gap:10px;padding:9px 0 9px 3px;text-align:left">
+            <span style="width:17px;height:17px;border-radius:5px;flex:none;border:1.5px solid ${on?'var(--fire)':'var(--line)'};background:${on?'var(--fire)':'transparent'};color:#fff;font-size:11px;font-weight:700;line-height:15px">${on?'✓':''}</span>
+            <span style="font-size:14px;${on?'color:var(--muted);text-decoration:line-through':''}">${esc(i.text)}</span>
+          </button>`;
+        }).join('') || '<div class="small muted" style="padding:9px 0 0 3px">No foods added yet.</div>'}
+      </div>`;
+    }).join('')}
   </div>`;
 }
 
@@ -461,7 +731,11 @@ function exCard(g){
   return `
   <div class="ex">
     <div class="ex-h"><span class="name">${esc(g.ex.name)}</span>
-      ${pb?`<span class="tiny num">PB ${toDisp(pb)} ${U()}</span>`:''}</div>
+      <span class="row" style="gap:6px">
+        ${pb?`<span class="tiny num">PB ${toDisp(pb)} ${U()}</span>`:''}
+        <button class="chip" data-up="${g.ex.id}" style="padding:4px 9px">↑</button>
+        <button class="chip" data-down="${g.ex.id}" style="padding:4px 9px">↓</button>
+      </span></div>
     ${g.sets.map((s,i)=>`
       <div class="setrow">
         <span class="idx num">${i+1}</span>
@@ -481,8 +755,50 @@ function exCard(g){
 function viewPlan(){
   const wd = new Date().getDay();
   return `
-  <h1 style="font-size:30px;margin:18px 0 2px;text-transform:uppercase">Weekly plan</h1>
-  <div class="small muted" style="margin-bottom:14px">What you intend to train each day.</div>
+  <h1 style="font-size:30px;margin:18px 0 2px;text-transform:uppercase">Plan</h1>
+  <div class="small muted" style="margin-bottom:16px">What you intend to train and eat.</div>
+
+  <div class="card">
+    <h2>Daily totals · optional</h2>
+    <div class="small muted" style="margin-bottom:12px">Only if you track numbers. Leave blank to hide them everywhere.</div>
+    <div class="addset" style="padding:0">
+      <div class="f"><input inputmode="numeric" placeholder="kcal"    data-tg="kcal"    value="${D.plan.kcal??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="protein" data-tg="protein" value="${D.plan.protein??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="carbs"   data-tg="carbs"   value="${D.plan.carbs??''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="fat"     data-tg="fat"     value="${D.plan.fat??''}"></div>
+    </div>
+    <div class="tiny" style="margin-top:8px">kcal · protein g · carbs g · fat g</div>
+  </div>
+
+  <div class="card">
+    <h2>What I eat daily</h2>
+    <div class="small muted" style="margin-bottom:14px">Your meals and the food in each one. This becomes a checklist on Today.</div>
+
+    ${(D.plan.meals||[]).map(m=>`
+      <div style="border:1px solid var(--line);border-radius:12px;padding:13px;margin-bottom:11px;background:var(--iron)">
+        <div class="between" style="margin-bottom:${(m.items||[]).length?'9px':'0'}">
+          <b style="font-family:'Barlow Condensed';font-size:19px;text-transform:uppercase;letter-spacing:.04em">${esc(m.name)}</b>
+          <button class="del" data-delmeal="${m.id}" style="color:#4A5A85">×</button>
+        </div>
+        ${(m.items||[]).map(i=>`
+          <div class="between" style="padding:6px 0;border-bottom:1px solid var(--line)">
+            <span style="font-size:14px">${esc(i.text)}</span>
+            <button class="del" data-delitem="${m.id}:${i.id}" style="color:#4A5A85">×</button>
+          </div>`).join('')}
+        <div class="row" style="margin-top:10px">
+          <input class="inp" data-itemin="${m.id}" placeholder="e.g. 200g chicken breast" style="padding:9px 11px">
+          <button class="chip" data-additem="${m.id}" style="flex:none">Add food</button>
+        </div>
+      </div>`).join('') || '<div class="small muted" style="margin-bottom:14px">No meals yet. Add one below.</div>'}
+
+    <div class="row" style="margin-top:14px">
+      <input class="inp" id="mealIn" placeholder="Meal name — e.g. Breakfast">
+      <button class="btn slim" id="mealGo" style="flex:none">Add meal</button>
+    </div>
+  </div>
+
+  <h2 style="margin:26px 0 2px;font-size:19px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)">Training split</h2>
+  <div class="small muted" style="margin-bottom:12px">Exercises appear on Today in the order you add them here.</div>
   ${DAYS.map((d,i)=>{
     const items = D.slots.filter(s=>s.weekday===i);
     return `<div class="day ${i===wd?'today':''}">
@@ -564,6 +880,14 @@ function viewMe(){
       ${[60,90,120,180].map(s=>`<button class="chip ${D.restDefault===s?'on':''}" data-t="${s}">${s<120?s+'s':s/60+' min'}</button>`).join('')}
     </div>
     <div class="small muted" style="margin-top:10px">Starts automatically after each set.</div>
+
+    <div class="tiny" style="margin:18px 0 8px">End of round sound</div>
+    <div class="scroll-x">
+      ${[['bell','Bell'],['horn','Air horn'],['beep','Beep']].map(([k,label])=>
+        `<button class="chip ${D.sound===k?'on':''}" data-snd="${k}">${label}</button>`).join('')}
+    </div>
+    <button class="btn ghost slim" id="testSnd" style="margin-top:12px">Hear it</button>
+    <div class="small muted" style="margin-top:10px">The sound is scheduled the moment your rest starts, so it still fires if you switch apps. Lock the screen on an iPhone and it may not — keep IronLog open and the screen stays awake on its own.</div>
   </div>
 
   <div class="card"><h2>Backup</h2>
@@ -592,19 +916,46 @@ function wire(){
     addSet(id,w,r);
   });
   R.querySelectorAll('[data-del]').forEach(b=> b.onclick = ()=>delSet(b.dataset.del));
-  R.querySelectorAll('[data-quick]').forEach(b=> b.onclick = ()=>{
-    if(!S.pending.includes(b.dataset.quick)) S.pending.push(b.dataset.quick);
-    render();
-  });
+  R.querySelectorAll('[data-quick]').forEach(b=> b.onclick = ()=>chooseEx(b.dataset.quick));
+  R.querySelectorAll('[data-up]').forEach(b=>   b.onclick = ()=>moveEx(b.dataset.up, -1));
+  R.querySelectorAll('[data-down]').forEach(b=> b.onclick = ()=>moveEx(b.dataset.down, 1));
   R.querySelectorAll('[data-u]').forEach(b=> b.onclick = ()=>setUnits(b.dataset.u));
   R.querySelectorAll('[data-t]').forEach(b=> b.onclick = ()=>{ D.restDefault=+b.dataset.t; save(); startTimer(+b.dataset.t); render(); });
+  R.querySelectorAll('[data-snd]').forEach(b=> b.onclick = ()=>{ D.sound=b.dataset.snd; save(); render(); playSound(D.sound); });
+  const testSnd = $('testSnd'); if(testSnd) testSnd.onclick = ()=>playSound(D.sound||'bell');
   R.querySelectorAll('[data-slot]').forEach(b=> b.onclick = ()=>openPicker(id=>addSlot(+b.dataset.slot,id)));
   R.querySelectorAll('[data-unslot]').forEach(b=> b.onclick = ()=>delSlot(b.dataset.unslot));
 
   const add = $('addEx');
-  if(add) add.onclick = ()=> openPicker(id=>{ if(!S.pending.includes(id)) S.pending.push(id); render(); });
+  if(add) add.onclick = ()=> openPicker(chooseEx);
 
-  const food = $('foodBtn'); if(food) food.onclick = toggleFood;
+  // nutrition — today
+  const nSave = $('nSave');
+  if(nSave) nSave.onclick = ()=> logNutrition({
+    kcal:$('nKcal').value, protein:$('nPro').value, carbs:$('nCar').value, fat:$('nFat').value
+  });
+  R.querySelectorAll('[data-item]').forEach(b=>    b.onclick = ()=>toggleItem(b.dataset.item));
+  R.querySelectorAll('[data-mealall]').forEach(b=> b.onclick = ()=>toggleMealAll(b.dataset.mealall));
+  R.querySelectorAll('[data-goplan]').forEach(b=> b.onclick = ()=>{ S.view='plan'; render(); });
+
+  // nutrition — plan
+  R.querySelectorAll('[data-tg]').forEach(i=> i.onchange = ()=>setTarget(i.dataset.tg, i.value));
+  R.querySelectorAll('[data-delmeal]').forEach(b=> b.onclick = ()=>delMeal(b.dataset.delmeal));
+  const mealGo = $('mealGo');
+  if(mealGo) mealGo.onclick = ()=>addMeal($('mealIn').value);
+
+  R.querySelectorAll('[data-additem]').forEach(b=> b.onclick = ()=>{
+    const id = b.dataset.additem;
+    addItem(id, R.querySelector('[data-itemin="'+id+'"]').value);
+  });
+  R.querySelectorAll('[data-delitem]').forEach(b=> b.onclick = ()=>{
+    const [mealId, itemId] = b.dataset.delitem.split(':');
+    delItem(mealId, itemId);
+  });
+  // Enter submits the food input you're standing in
+  R.querySelectorAll('[data-itemin]').forEach(i=> i.onkeydown = e=>{
+    if(e.key === 'Enter') addItem(i.dataset.itemin, i.value);
+  });
 
   const nameIn = $('nameIn');
   if(nameIn) nameIn.onchange = ()=>{ D.name = nameIn.value.trim().slice(0,20); save(); render(); };
@@ -632,6 +983,12 @@ $('nav').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>{ S.view=b.data
       D.slots     = D.slots     || [];
       D.nutrition = D.nutrition || [];
       D.restDefault = D.restDefault || 90;
+      D.sound = D.sound || 'bell';
+      D.plan = D.plan || { kcal:null, protein:null, carbs:null, fat:null, meals:[] };
+      D.plan.meals = D.plan.meals || [];
+      D.plan.meals.forEach(m=>{ m.items = m.items || []; });   // widened in v2.2
+      // v1 stored nutrition as bare date strings — widen them into entries
+      D.nutrition = D.nutrition.map(n => typeof n === 'string' ? {date:n, meals:[], kcal:null} : n);
       render();
     }else{
       renderHello();
