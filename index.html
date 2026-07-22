@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="IronLog">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0A1128">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<title>IronLog</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --iron:#0A1128; --iron2:#0F1836; --iron3:#16214A; --line:#1E2B5C;
+  --fire:#2F7BFF; --text:#E8EDF7; --muted:#7C8CB0;
+  --pb:#FFC93C; --ok:#33D69F; --bad:#FF5C7A; --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:var(--iron); color:var(--text);
+  font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  font-size:15px; line-height:1.45;
+  padding-bottom:calc(78px + env(safe-area-inset-bottom));
+  overscroll-behavior-y:none;
+}
+input,select,button,textarea{font-family:inherit;font-size:16px}
+h1,h2,h3,.disp{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:700;letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+button{cursor:pointer;border:0;background:none;color:inherit}
+:focus-visible{outline:2px solid var(--fire);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}
+.top{position:sticky;top:0;z-index:20;background:rgba(10,17,40,.92);backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);padding:calc(10px + env(safe-area-inset-top)) 0 10px}
+.top .wrap{display:flex;align-items:center;justify-content:space-between}
+.brand{font-family:"Barlow Condensed";font-size:26px;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.brand span{color:var(--fire)}
+.who{font-size:12px;color:var(--muted)}
+
+.card{background:var(--iron2);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:14px 0}
+.card h2{margin:0 0 12px;font-size:19px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.row{display:flex;align-items:center;gap:10px}
+.between{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.muted{color:var(--muted)} .small{font-size:13px}
+.tiny{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+
+.inp{width:100%;background:var(--iron);border:1px solid var(--line);color:var(--text);
+  border-radius:10px;padding:12px 13px;font-size:16px}
+.inp::placeholder{color:#53628A}
+.btn{background:var(--fire);color:#fff;font-weight:600;font-size:15px;border-radius:10px;
+  padding:13px 18px;width:100%;transition:transform .08s}
+.btn:active{transform:scale(.98)}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.btn.slim{width:auto;padding:9px 14px;font-size:14px}
+.chip{background:var(--iron3);border:1px solid var(--line);border-radius:999px;
+  padding:7px 13px;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--fire);border-color:var(--fire);color:#fff}
+.scroll-x{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.scroll-x::-webkit-scrollbar{display:none}
+
+/* first run */
+.hello{max-width:400px;margin:0 auto;padding:64px 22px}
+.hello .brand{font-size:46px;display:block;text-align:center;margin-bottom:8px}
+.hello .tag{text-align:center;color:var(--muted);font-size:14px;margin-bottom:34px}
+.pickbig{display:flex;gap:12px;margin-bottom:14px}
+.pickbig button{flex:1;background:var(--iron2);border:1px solid var(--line);border-radius:16px;
+  padding:26px 0;font-family:"Barlow Condensed";font-size:30px;font-weight:700;text-transform:uppercase}
+.pickbig button.on{border-color:var(--fire);background:var(--fire);color:#fff}
+
+/* exercise cards */
+.ex{background:var(--iron2);border:1px solid var(--line);border-radius:var(--r);margin:12px 0;overflow:hidden}
+.ex-h{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ex-h .name{font-family:"Barlow Condensed";font-size:22px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.setrow{display:flex;align-items:baseline;gap:10px;padding:9px 16px;border-top:1px solid var(--line)}
+.setrow .idx{font-size:11px;color:var(--muted);width:22px;flex:none}
+.setrow .big{font-family:"Barlow Condensed";font-size:27px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.setrow .x{font-size:13px;color:var(--muted);margin:0 -3px}
+.setrow .unit{font-size:12px;color:var(--muted);margin-left:-4px}
+.setrow .del{margin-left:auto;color:#4A5A85;font-size:19px;padding:0 4px}
+.pbtag{background:var(--pb);color:#241A00;font-size:10px;font-weight:700;letter-spacing:.08em;
+  padding:3px 7px;border-radius:5px;text-transform:uppercase}
+.addset{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);align-items:center}
+.addset input{width:100%;background:var(--iron);border:1px solid var(--line);border-radius:9px;
+  color:var(--text);padding:11px 8px;text-align:center;font-size:16px;font-weight:600}
+.addset .f{flex:1;min-width:0}
+.addset .go{background:var(--fire);color:#fff;border-radius:9px;padding:11px 15px;font-weight:700;flex:none}
+
+.dots{display:flex;gap:5px}
+.dot{flex:1;aspect-ratio:1;border-radius:4px;background:var(--iron3);max-width:20px}
+.dot.on{background:var(--fire)} .dot.food.on{background:var(--ok)}
+.dot.today{box-shadow:0 0 0 2px var(--muted)}
+.streak{font-family:"Barlow Condensed";font-size:42px;font-weight:700;line-height:.9}
+
+.timer{position:fixed;left:0;right:0;bottom:calc(78px + env(safe-area-inset-bottom));z-index:30;
+  background:var(--iron2);border-top:1px solid var(--fire);padding:12px 16px;display:none}
+.timer.show{display:block}
+.timer .wrap{display:flex;align-items:center;gap:14px}
+.ring{width:56px;height:56px;flex:none;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:5;stroke-linecap:round}
+.ring .bg{stroke:var(--iron3)} .ring .fg{stroke:var(--fire);transition:stroke-dashoffset .95s linear}
+.tnum{font-family:"Barlow Condensed";font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(10,17,40,.96);
+  backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);display:none}
+.nav.show{display:block}
+.nav .wrap{display:flex}
+.nav button{flex:1;padding:12px 0 14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted);font-weight:600;display:flex;flex-direction:column;align-items:center;gap:5px}
+.nav button.on{color:var(--fire)}
+.nav svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+.empty{text-align:center;padding:34px 20px;color:var(--muted);font-size:14px}
+.empty b{display:block;font-family:"Barlow Condensed";font-size:21px;color:var(--text);margin-bottom:6px;text-transform:uppercase}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(4,8,20,.75);display:none;align-items:flex-end}
+.sheet.show{display:flex}
+.sheet-in{background:var(--iron2);width:100%;max-width:560px;margin:0 auto;border-radius:18px 18px 0 0;
+  padding:18px 16px calc(22px + env(safe-area-inset-bottom));max-height:78vh;overflow-y:auto}
+.pick{padding:13px 6px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.pick .g{font-size:11px;color:var(--muted)}
+.day{border:1px solid var(--line);border-radius:12px;padding:13px;margin:9px 0;background:var(--iron2)}
+.day.today{border-color:var(--fire)}
+.toast{position:fixed;bottom:calc(96px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  background:var(--pb);color:#241A00;font-weight:700;padding:11px 20px;border-radius:999px;
+  z-index:80;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;white-space:nowrap}
+.toast.show{opacity:1}
+.warn{background:#2A1B00;border:1px solid #6B4A00;color:#FFD97A;border-radius:12px;padding:13px;font-size:13px;margin:14px 0}
+</style>
+</head>
+<body>
+
+<div id="root"></div>
+
+<div class="timer" id="timerBar">
+  <div class="wrap">
+    <svg class="ring" viewBox="0 0 60 60">
+      <circle class="bg" cx="30" cy="30" r="25"></circle>
+      <circle class="fg" id="ringFg" cx="30" cy="30" r="25" stroke-dasharray="157" stroke-dashoffset="0"></circle>
+    </svg>
+    <div style="flex:1"><div class="tiny">Rest</div><div class="tnum" id="tNum">1:30</div></div>
+    <button class="btn ghost slim" id="tAdd">+30s</button>
+    <button class="btn slim" id="tStop">Skip</button>
+  </div>
+</div>
+
+<nav class="nav" id="nav">
+  <div class="wrap">
+    <button data-v="today" class="on"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 9v6M21 9v6M6 12h12"/></svg>Today</button>
+    <button data-v="plan"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/></svg>Plan</button>
+    <button data-v="stats"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Stats</button>
+    <button data-v="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>Me</button>
+  </div>
+</nav>
+
+<div class="sheet" id="sheet"><div class="sheet-in" id="sheetIn"></div></div>
+<div class="toast" id="toast"></div>
+<input type="file" id="fileIn" accept="application/json" style="display:none">
+
+<script>
+/* ══════════════════════════════════════════════════════════════
+   IronLog — on-device build. No account, no server, no network.
+   Everything lives in this browser. Principle unchanged:
+   store EVENTS (sets); derive PBs, streaks and dots on read.
+   ══════════════════════════════════════════════════════════════ */
+
+const BUILD = 'v2.0.0-local · 2026-07-22';
+const KEY   = 'ironlog';
+
+/* ---------- storage: works in a preview pane AND self-hosted ---------- */
+const Store = {
+  async load(){
+    if(window.storage){                       // artifact preview only
+      try{ const r = await window.storage.get(KEY); return r ? JSON.parse(r.value) : null; }catch(e){}
+    }
+    try{ const v = localStorage.getItem(KEY); return v ? JSON.parse(v) : null; }catch(e){ return null; }
+  },
+  async save(obj){
+    const s = JSON.stringify(obj);
+    if(window.storage){
+      try{ await window.storage.set(KEY, s); return true; }catch(e){}
+    }
+    try{ localStorage.setItem(KEY, s); return true; }
+    catch(e){ toast('Storage full — export a backup'); return false; }
+  }
+};
+
+/* ---------- helpers ---------- */
+const $   = id => document.getElementById(id);
+const esc = s  => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+/* local-timezone date — toISOString() alone shifts the day and breaks streaks */
+function iso(d){ const z = new Date(d.getTime() - d.getTimezoneOffset()*6e4); return z.toISOString().slice(0,10); }
+const today   = () => iso(new Date());
+const daysAgo = n => { const d=new Date(); d.setDate(d.getDate()-n); return iso(d); };
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
+
+/* ---------- state ---------- */
+let D = null;                 // the whole database, one object
+const S = { view:'today', pending:[] };
+
+const SEED = [
+  ['Bench Press','Chest'], ['Incline Dumbbell Press','Chest'],
+  ['Squat','Legs'], ['Romanian Deadlift','Legs'], ['Leg Press','Legs'],
+  ['Deadlift','Back'], ['Pull Up','Back'], ['Barbell Row','Back'], ['Lat Pulldown','Back'],
+  ['Overhead Press','Shoulders'], ['Lateral Raise','Shoulders'],
+  ['Barbell Curl','Arms'], ['Tricep Pushdown','Arms'], ['Plank','Core']
+];
+
+function freshDB(units){
+  return {
+    v:1, name:'', units,
+    exercises: SEED.map(([name,group])=>({id:uid(), name, group})),
+    sessions:[], sets:[], nutrition:[], slots:[], restDefault:90
+  };
+}
+const save = () => Store.save(D);
+
+/* ---------- units: stored in kg always, converted at the edges ---------- */
+const U      = () => D.units;
+const toDisp = kg => U()==='lb' ? Math.round(kg*2.20462*10)/10 : Math.round(kg*10)/10;
+const toKg   = v  => U()==='lb' ? v/2.20462 : v;
+
+/* ---------- lookups ---------- */
+const exById       = id => D.exercises.find(e=>e.id===id);
+const todaySession = () => D.sessions.find(s=>s.date===today());
+
+function todayGroups(){
+  const s = todaySession();
+  const mine = s ? D.sets.filter(x=>x.sessionId===s.id) : [];
+  const order=[], map={};
+  mine.forEach(x=>{ if(!map[x.exerciseId]){ map[x.exerciseId]=[]; order.push(x.exerciseId);} map[x.exerciseId].push(x); });
+  const groups = order.map(id=>({ex:exById(id), sets:map[id]})).filter(g=>g.ex);
+  S.pending.forEach(id=>{
+    if(!groups.some(g=>g.ex.id===id)){ const ex=exById(id); if(ex) groups.push({ex,sets:[]}); }
+  });
+  return groups;
+}
+
+/* ---------- DERIVED (never stored) ---------- */
+const pbWeight = exId => D.sets.filter(s=>s.exerciseId===exId).reduce((m,s)=>Math.max(m,s.kg),0);
+
+function streakOf(set){
+  let n=0; const d=new Date();
+  if(!set.has(iso(d))) d.setDate(d.getDate()-1);
+  while(set.has(iso(d))){ n++; d.setDate(d.getDate()-1); }
+  return n;
+}
+const trainDates = () => new Set(D.sessions.filter(s=>D.sets.some(x=>x.sessionId===s.id)).map(s=>s.date));
+const foodDates  = () => new Set(D.nutrition);
+
+/* ---------- writes ---------- */
+function ensureSession(){
+  let s = todaySession();
+  if(!s){ s = {id:uid(), date:today()}; D.sessions.unshift(s); }
+  return s;
+}
+
+function addSet(exId, dispW, reps){
+  const kg = Math.round(toKg(dispW)*100)/100;
+  if(!(kg>=0 && kg<=700))    return toast('Weight looks off');
+  if(!(reps>0 && reps<=200)) return toast('Reps look off');
+
+  const prevPB = pbWeight(exId);
+  const s = ensureSession();
+  D.sets.push({id:uid(), sessionId:s.id, exerciseId:exId, kg, reps, at:Date.now()});
+  save();
+  if(prevPB>0 && kg>prevPB) toast('🔥 PB — ' + exById(exId).name);
+  render(); startTimer(D.restDefault||90);
+}
+
+function delSet(id){
+  D.sets = D.sets.filter(s=>s.id!==id);
+  D.sessions = D.sessions.filter(s=>D.sets.some(x=>x.sessionId===s.id)); // drop now-empty sessions
+  save(); render();
+}
+
+function toggleFood(){
+  const d = today();
+  D.nutrition = D.nutrition.includes(d) ? D.nutrition.filter(x=>x!==d) : [...D.nutrition, d];
+  save(); render();
+}
+
+function addExercise(name, group){
+  const n = name.trim();
+  if(D.exercises.some(e=>e.name.toLowerCase()===n.toLowerCase())){ toast('Already in your list'); return null; }
+  const e = {id:uid(), name:n, group:group||'Other'};
+  D.exercises.push(e); D.exercises.sort((a,b)=>a.name.localeCompare(b.name));
+  save(); return e;
+}
+
+function addSlot(weekday, exId){ D.slots.push({id:uid(), weekday, exerciseId:exId}); save(); render(); }
+function delSlot(id){ D.slots = D.slots.filter(s=>s.id!==id); save(); render(); }
+function setUnits(u){ D.units=u; save(); render(); }
+
+/* ---------- backup: the user is the server, so make this easy ---------- */
+function exportData(){
+  const blob = new Blob([JSON.stringify(D,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `ironlog-backup-${today()}.json`;
+  a.click(); URL.revokeObjectURL(a.href);
+  toast('Backup saved');
+}
+function importData(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try{
+      const obj = JSON.parse(r.result);
+      if(!obj || !Array.isArray(obj.sets) || !Array.isArray(obj.exercises)) throw 0;
+      if(!confirm('Replace everything on this phone with the backup?')) return;
+      D = Object.assign(freshDB(obj.units||'kg'), obj);
+      save(); S.view='today'; S.pending=[]; render(); toast('Backup restored');
+    }catch(e){ toast('That file isn\'t an IronLog backup'); }
+  };
+  r.readAsText(file);
+}
+
+/* ══════════════ REST TIMER ══════════════ */
+let tInt=null, tLeft=0, tTotal=90, wakeLock=null;
+const CIRC = 2*Math.PI*25;
+async function lockScreen(){ try{ wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
+async function freeScreen(){ try{ await wakeLock?.release(); }catch(e){} wakeLock=null; }
+
+function beep(){
+  try{
+    const ac = new (window.AudioContext||window.webkitAudioContext)();
+    [0,0.18].forEach(off=>{
+      const o=ac.createOscillator(), g=ac.createGain();
+      o.connect(g); g.connect(ac.destination); o.type='sine'; o.frequency.value=880;
+      const t=ac.currentTime+off;
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.exponentialRampToValueAtTime(0.35,t+0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001,t+0.15);
+      o.start(t); o.stop(t+0.16);
+    });
+  }catch(e){}
+}
+function paintTimer(){
+  const m=Math.floor(tLeft/60), s=tLeft%60;
+  $('tNum').textContent = m+':'+String(s).padStart(2,'0');
+  $('ringFg').setAttribute('stroke-dashoffset', CIRC*(1 - tLeft/tTotal));
+}
+function startTimer(sec){
+  clearInterval(tInt);
+  tTotal=sec; tLeft=sec;
+  $('ringFg').setAttribute('stroke-dasharray', CIRC);
+  $('timerBar').classList.add('show'); paintTimer(); lockScreen();
+  tInt = setInterval(()=>{ tLeft--; paintTimer(); if(tLeft<=0){ beep(); stopTimer(); } },1000);
+}
+function stopTimer(){ clearInterval(tInt); tInt=null; $('timerBar').classList.remove('show'); freeScreen(); }
+$('tStop').onclick = stopTimer;
+$('tAdd').onclick  = ()=>{ tLeft+=30; tTotal=Math.max(tTotal,tLeft); paintTimer(); };
+
+/* ══════════════ PICKER SHEET ══════════════ */
+function openPicker(onPick){
+  const byGroup={};
+  D.exercises.forEach(e=>{ const g=e.group||'Other'; (byGroup[g]=byGroup[g]||[]).push(e); });
+  $('sheetIn').innerHTML = `
+    <div class="between" style="margin-bottom:14px">
+      <h2 style="margin:0;font-size:20px">Choose exercise</h2>
+      <button class="chip" id="shClose">Close</button></div>
+    <div class="row" style="margin-bottom:14px">
+      <input class="inp" id="newEx" placeholder="Or type a new exercise">
+      <button class="btn slim" id="newGo" style="flex:none">Add</button></div>
+    ${Object.keys(byGroup).sort().map(g=>`
+      <div class="tiny" style="margin:16px 0 2px">${esc(g)}</div>
+      ${byGroup[g].map(e=>`<div class="pick" data-ex="${e.id}">${esc(e.name)}<span class="g">›</span></div>`).join('')}
+    `).join('')}`;
+  $('sheet').classList.add('show');
+  $('shClose').onclick = closeSheet;
+  $('newGo').onclick = ()=>{
+    const v=$('newEx').value.trim(); if(v.length<2) return;
+    const e = addExercise(v,'Other'); if(e){ closeSheet(); onPick(e.id); }
+  };
+  $('sheetIn').querySelectorAll('[data-ex]').forEach(n=>{
+    n.onclick = ()=>{ closeSheet(); onPick(n.dataset.ex); };
+  });
+}
+function closeSheet(){ $('sheet').classList.remove('show'); }
+$('sheet').onclick = e=>{ if(e.target.id==='sheet') closeSheet(); };
+
+/* ══════════════ FIRST RUN ══════════════ */
+function renderHello(){
+  $('nav').classList.remove('show');
+  let units='kg';
+  $('root').innerHTML = `
+  <div class="hello">
+    <span class="brand">IRON<span>LOG</span></span>
+    <div class="tag">Everything stays on this phone. No account needed.</div>
+    <div class="tiny" style="margin-bottom:10px">Which do you lift in?</div>
+    <div class="pickbig">
+      <button data-u="kg" class="on">kg</button>
+      <button data-u="lb">lb</button>
+    </div>
+    <button class="btn" id="goGo" style="margin-top:18px">Start lifting</button>
+    <div class="small muted" style="text-align:center;margin-top:16px">You can change this later.</div>
+  </div>`;
+  $('root').querySelectorAll('[data-u]').forEach(b=> b.onclick=()=>{
+    units=b.dataset.u;
+    $('root').querySelectorAll('[data-u]').forEach(x=>x.classList.toggle('on', x===b));
+  });
+  $('goGo').onclick = async ()=>{ D = freshDB(units); await save(); S.view='today'; render(); };
+}
+
+/* ══════════════ VIEWS ══════════════ */
+function render(){
+  $('nav').classList.add('show');
+  $('nav').querySelectorAll('button').forEach(b=>b.classList.toggle('on', b.dataset.v===S.view));
+  const body = { today:viewToday, plan:viewPlan, stats:viewStats, me:viewMe }[S.view]();
+  $('root').innerHTML = `
+    <header class="top"><div class="wrap">
+      <span class="brand">IRON<span>LOG</span></span>
+      <span class="who">${D.name?esc(D.name):''}</span>
+    </div></header>
+    <div class="wrap">${body}</div>`;
+  wire();
+}
+
+function viewToday(){
+  const groups = todayGroups();
+  const wd = new Date().getDay();
+  const planned = D.slots.filter(s=>s.weekday===wd).map(s=>exById(s.exerciseId)).filter(Boolean)
+                   .filter(e=>!groups.some(g=>g.ex.id===e.id));
+  const foodOn = D.nutrition.includes(today());
+  const sess = todaySession();
+  const vol = sess ? D.sets.filter(s=>s.sessionId===sess.id).reduce((t,s)=>t+s.kg*s.reps,0) : 0;
+
+  return `
+  <div class="between" style="margin:18px 0 4px">
+    <h1 style="margin:0;font-size:30px;text-transform:uppercase">${DAYS[wd]}</h1>
+    <div class="small muted num">${vol?toDisp(vol)+' '+U()+' volume':''}</div>
+  </div>
+
+  ${planned.length?`<div class="card"><h2>Today's plan</h2><div class="scroll-x">
+    ${planned.map(e=>`<button class="chip" data-quick="${e.id}">+ ${esc(e.name)}</button>`).join('')}
+  </div></div>`:''}
+
+  ${groups.length ? groups.map(exCard).join('')
+    : `<div class="empty"><b>Nothing logged yet</b>Tap below to add your first exercise.</div>`}
+
+  <button class="btn ghost" id="addEx" style="margin:14px 0">+ Add exercise</button>
+
+  <div class="card between">
+    <div><div class="tiny">Nutrition</div>
+      <div style="font-size:15px;margin-top:2px">Hit your target today?</div></div>
+    <button class="chip ${foodOn?'on':''}" id="foodBtn">${foodOn?'✓ Done':'Mark done'}</button>
+  </div>`;
+}
+
+function exCard(g){
+  const pb = pbWeight(g.ex.id);
+  const last = g.sets[g.sets.length-1];
+  return `
+  <div class="ex">
+    <div class="ex-h"><span class="name">${esc(g.ex.name)}</span>
+      ${pb?`<span class="tiny num">PB ${toDisp(pb)} ${U()}</span>`:''}</div>
+    ${g.sets.map((s,i)=>`
+      <div class="setrow">
+        <span class="idx num">${i+1}</span>
+        <span class="big">${toDisp(s.kg)}</span><span class="unit">${U()}</span>
+        <span class="x">×</span><span class="big">${s.reps}</span>
+        ${pb>0 && s.kg>=pb ? '<span class="pbtag">Best</span>' : ''}
+        <button class="del" data-del="${s.id}">×</button>
+      </div>`).join('')}
+    <div class="addset">
+      <div class="f"><input inputmode="decimal" placeholder="${U()}" data-w="${g.ex.id}" value="${last?toDisp(last.kg):''}"></div>
+      <div class="f"><input inputmode="numeric" placeholder="reps" data-r="${g.ex.id}" value="${last?last.reps:''}"></div>
+      <button class="go" data-add="${g.ex.id}">Log</button>
+    </div>
+  </div>`;
+}
+
+function viewPlan(){
+  const wd = new Date().getDay();
+  return `
+  <h1 style="font-size:30px;margin:18px 0 2px;text-transform:uppercase">Weekly plan</h1>
+  <div class="small muted" style="margin-bottom:14px">What you intend to train each day.</div>
+  ${DAYS.map((d,i)=>{
+    const items = D.slots.filter(s=>s.weekday===i);
+    return `<div class="day ${i===wd?'today':''}">
+      <div class="between" style="margin-bottom:${items.length?'10px':'0'}">
+        <b style="font-family:'Barlow Condensed';font-size:19px;text-transform:uppercase">${d}${i===wd?' · today':''}</b>
+        <button class="chip" data-slot="${i}">+</button></div>
+      ${items.map(s=>{ const e=exById(s.exerciseId); if(!e) return '';
+        return `<div class="between" style="padding:5px 0;font-size:14px"><span>${esc(e.name)}</span>
+          <button class="del" data-unslot="${s.id}" style="color:#4A5A85">×</button></div>`;
+      }).join('') || '<div class="small muted">Rest day</div>'}
+    </div>`;
+  }).join('')}`;
+}
+
+function viewStats(){
+  const tSet = trainDates(), fSet = foodDates();
+  const last14 = [...Array(14)].map((_,i)=>daysAgo(13-i));
+  const bests = D.exercises.map(e=>{
+    const mine = D.sets.filter(s=>s.exerciseId===e.id);
+    if(!mine.length) return null;
+    const best = mine.reduce((a,b)=> b.kg>a.kg ? b : a);
+    return {name:e.name, w:best.kg, reps:best.reps, e1rm:Math.max(...mine.map(s=>s.kg*(1+s.reps/30)))};
+  }).filter(Boolean).sort((a,b)=>b.e1rm-a.e1rm);
+
+  return `
+  <h1 style="font-size:30px;margin:18px 0 12px;text-transform:uppercase">Stats</h1>
+  <div class="row" style="gap:12px">
+    <div class="card" style="flex:1;margin:0"><div class="tiny">Training streak</div>
+      <div class="streak" style="color:var(--fire)">${streakOf(tSet)}</div><div class="small muted">days</div></div>
+    <div class="card" style="flex:1;margin:0"><div class="tiny">Nutrition streak</div>
+      <div class="streak" style="color:var(--ok)">${streakOf(fSet)}</div><div class="small muted">days</div></div>
+  </div>
+
+  <div class="card"><h2>Last 14 days</h2>
+    <div class="tiny" style="margin-bottom:5px">Training</div>
+    <div class="dots" style="margin-bottom:14px">
+      ${last14.map(d=>`<div class="dot ${tSet.has(d)?'on':''} ${d===today()?'today':''}"></div>`).join('')}</div>
+    <div class="tiny" style="margin-bottom:5px">Nutrition</div>
+    <div class="dots">
+      ${last14.map(d=>`<div class="dot food ${fSet.has(d)?'on':''} ${d===today()?'today':''}"></div>`).join('')}</div>
+  </div>
+
+  <div class="card"><h2>Personal bests</h2>
+    ${bests.length ? bests.map(b=>`
+      <div class="between" style="padding:9px 0;border-bottom:1px solid var(--line)">
+        <span style="font-size:14px">${esc(b.name)}</span>
+        <span class="num" style="font-family:'Barlow Condensed';font-size:21px;font-weight:700">
+          ${toDisp(b.w)}<span style="font-size:12px;color:var(--muted)"> ${U()}</span>
+          <span class="muted" style="font-size:13px">× ${b.reps}</span></span></div>`).join('')
+      : '<div class="small muted">Log a few sets and your bests show up here.</div>'}
+  </div>
+
+  <div class="card"><h2>All time</h2>
+    <div class="between small" style="padding:5px 0"><span class="muted">Sessions</span><b class="num">${tSet.size}</b></div>
+    <div class="between small" style="padding:5px 0"><span class="muted">Sets logged</span><b class="num">${D.sets.length}</b></div>
+    <div class="between small" style="padding:5px 0"><span class="muted">Total volume</span>
+      <b class="num">${Math.round(toDisp(D.sets.reduce((t,s)=>t+s.kg*s.reps,0))).toLocaleString()} ${U()}</b></div>
+  </div>`;
+}
+
+function viewMe(){
+  return `
+  <h1 style="font-size:30px;margin:18px 0 12px;text-transform:uppercase">Settings</h1>
+
+  <div class="card"><h2>Name</h2>
+    <input class="inp" id="nameIn" placeholder="Optional" value="${esc(D.name||'')}">
+    <div class="small muted" style="margin-top:8px">Shown in the header. Stays on this phone.</div>
+  </div>
+
+  <div class="card"><h2>Units</h2>
+    <div class="row">
+      <button class="chip ${U()==='kg'?'on':''}" data-u="kg">Kilograms</button>
+      <button class="chip ${U()==='lb'?'on':''}" data-u="lb">Pounds</button></div>
+    <div class="small muted" style="margin-top:10px">Weights are stored in kg and converted for display, so switching never changes your history.</div>
+  </div>
+
+  <div class="card"><h2>Rest timer</h2>
+    <div class="scroll-x">
+      ${[60,90,120,180].map(s=>`<button class="chip ${D.restDefault===s?'on':''}" data-t="${s}">${s<120?s+'s':s/60+' min'}</button>`).join('')}
+    </div>
+    <div class="small muted" style="margin-top:10px">Starts automatically after each set.</div>
+  </div>
+
+  <div class="card"><h2>Backup</h2>
+    <div class="small muted" style="margin-bottom:12px">There's no server. If this browser's data is cleared, your history goes with it — so save a backup now and then.</div>
+    <div class="row">
+      <button class="btn slim" id="expBtn">Export backup</button>
+      <button class="btn ghost slim" id="impBtn">Restore backup</button>
+    </div>
+  </div>
+
+  <div class="warn">Add IronLog to your home screen (Share → Add to Home Screen). It opens like a real app and makes the stored data far more durable.</div>
+
+  <button class="btn ghost" id="wipe" style="color:var(--bad);border-color:#5A2036">Erase everything</button>
+  <div class="small muted" style="text-align:center;margin:18px 0 30px">Build ${BUILD}</div>`;
+}
+
+/* ══════════════ WIRING ══════════════ */
+function wire(){
+  const R = $('root');
+
+  R.querySelectorAll('[data-add]').forEach(b=> b.onclick = ()=>{
+    const id = b.dataset.add;
+    const w = parseFloat(R.querySelector('[data-w="'+id+'"]').value);
+    const r = parseInt(R.querySelector('[data-r="'+id+'"]').value,10);
+    if(isNaN(w)||isNaN(r)) return toast('Enter weight and reps');
+    addSet(id,w,r);
+  });
+  R.querySelectorAll('[data-del]').forEach(b=> b.onclick = ()=>delSet(b.dataset.del));
+  R.querySelectorAll('[data-quick]').forEach(b=> b.onclick = ()=>{
+    if(!S.pending.includes(b.dataset.quick)) S.pending.push(b.dataset.quick);
+    render();
+  });
+  R.querySelectorAll('[data-u]').forEach(b=> b.onclick = ()=>setUnits(b.dataset.u));
+  R.querySelectorAll('[data-t]').forEach(b=> b.onclick = ()=>{ D.restDefault=+b.dataset.t; save(); startTimer(+b.dataset.t); render(); });
+  R.querySelectorAll('[data-slot]').forEach(b=> b.onclick = ()=>openPicker(id=>addSlot(+b.dataset.slot,id)));
+  R.querySelectorAll('[data-unslot]').forEach(b=> b.onclick = ()=>delSlot(b.dataset.unslot));
+
+  const add = $('addEx');
+  if(add) add.onclick = ()=> openPicker(id=>{ if(!S.pending.includes(id)) S.pending.push(id); render(); });
+
+  const food = $('foodBtn'); if(food) food.onclick = toggleFood;
+
+  const nameIn = $('nameIn');
+  if(nameIn) nameIn.onchange = ()=>{ D.name = nameIn.value.trim().slice(0,20); save(); render(); };
+
+  const exp = $('expBtn'); if(exp) exp.onclick = exportData;
+  const imp = $('impBtn'); if(imp) imp.onclick = ()=>$('fileIn').click();
+  const wipe = $('wipe');
+  if(wipe) wipe.onclick = async ()=>{
+    if(!confirm('Erase every workout on this phone? This cannot be undone.')) return;
+    D = null;
+    if(window.storage){ try{ await window.storage.delete(KEY); }catch(e){} }
+    try{ localStorage.removeItem(KEY); }catch(e){}
+    renderHello();
+  };
+}
+
+$('fileIn').onchange = e=>{ const f=e.target.files[0]; if(f) importData(f); e.target.value=''; };
+$('nav').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>{ S.view=b.dataset.v; render(); }; });
+
+/* ══════════════ BOOT ══════════════ */
+(async function start(){
+  try{
+    D = await Store.load();
+    if(D && Array.isArray(D.sets) && Array.isArray(D.exercises)){
+      D.slots     = D.slots     || [];
+      D.nutrition = D.nutrition || [];
+      D.restDefault = D.restDefault || 90;
+      render();
+    }else{
+      renderHello();
+    }
+  }catch(e){
+    $('root').innerHTML = '<div class="hello"><span class="brand">IRON<span>LOG</span></span>'
+      + '<div class="card" style="margin-top:24px"><h2>Couldn\'t start</h2>'
+      + '<div class="small">' + esc(e.message||'Unknown error') + '</div>'
+      + '<div class="small muted" style="margin-top:12px">Build ' + BUILD + '</div></div></div>';
+  }
+})();
+</script>
+</body>
+</html>
